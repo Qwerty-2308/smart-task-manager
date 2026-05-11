@@ -1,0 +1,411 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — TaskFlow{% endblock %}
+
+{% block body %}
+<div class="app-layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar__brand">
+      <span class="logo-mark">TF</span>
+      <span class="sidebar__brand-name">TaskFlow</span>
+    </div>
+    <span class="sidebar__section-label">Workspace</span>
+    <nav class="sidebar__nav">
+      <a href="#analytics" class="sidebar__link sidebar__link--active">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Overview
+      </a>
+      <a href="#tasks" class="sidebar__link">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        All Tasks
+      </a>
+    </nav>
+    <div class="sidebar__user">
+      <div class="sidebar__avatar">{{ current_user.username[0].upper() }}</div>
+      <div class="sidebar__user-info">
+        <span class="sidebar__username">{{ current_user.username }}</span>
+        <a href="{{ url_for('auth.logout') }}" class="sidebar__logout">Sign out</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-content">
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <section id="analytics" class="section">
+      <div class="page-header">
+        <h1 class="page-header__title">Good day, {{ current_user.username }}</h1>
+        <p class="page-header__sub">Here's what's on your plate today.</p>
+      </div>
+
+      <p class="section__title">Analytics</p>
+      <div class="stats-grid">
+        <div class="stat-card stat-card--total">
+          <span class="stat-card__value" id="stat-total">—</span>
+          <span class="stat-card__label">Total Tasks</span>
+        </div>
+        <div class="stat-card stat-card--done">
+          <span class="stat-card__value" id="stat-completed">—</span>
+          <span class="stat-card__label">Completed</span>
+        </div>
+        <div class="stat-card stat-card--pending">
+          <span class="stat-card__value" id="stat-pending">—</span>
+          <span class="stat-card__label">Pending</span>
+        </div>
+        <div class="stat-card stat-card--pct" style="position:relative;overflow:hidden;">
+          <span class="stat-card__value" id="stat-pct">—</span>
+          <span class="stat-card__label">Completion</span>
+          <canvas id="donut-canvas" width="80" height="80"
+            style="position:absolute;bottom:6px;right:6px;width:64px;height:64px;pointer-events:none;opacity:.4">
+          </canvas>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar">
+          <div class="progress-bar__fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <span class="progress-bar__label" id="progress-label">0% complete</span>
+      </div>
+    </section>
+
+    <section id="tasks" class="section">
+      <div class="section-header">
+        <p class="section__title">Tasks</p>
+        <button class="btn btn--primary" id="btn-toggle-form">+ New Task</button>
+      </div>
+
+      <form id="task-form" class="task-form hidden">
+        <div class="task-form__row">
+          <div class="field">
+            <label for="task-title">Title <span class="required">*</span></label>
+            <input type="text" id="task-title" placeholder="What needs to be done?" required />
+          </div>
+          <div class="field field--sm">
+            <label for="task-priority">Priority</label>
+            <select id="task-priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="task-desc">Description</label>
+          <textarea id="task-desc" rows="2" placeholder="Optional details…"></textarea>
+        </div>
+        <div class="task-form__actions">
+          <button type="submit" class="btn btn--primary">Add Task</button>
+          <button type="button" class="btn btn--ghost" id="btn-cancel">Cancel</button>
+        </div>
+      </form>
+
+      <div class="filter-bar">
+        <button class="filter-btn filter-btn--active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="pending">Pending</button>
+        <button class="filter-btn" data-filter="in_progress">In Progress</button>
+        <button class="filter-btn" data-filter="completed">Completed</button>
+      </div>
+
+      <ul class="task-list" id="task-list">
+        <li class="task-list__empty">Loading…</li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay hidden" id="edit-modal" role="dialog" aria-modal="true" aria-label="Edit task">
+  <div class="modal">
+    <h2 class="modal__title">Edit Task</h2>
+    <input type="hidden" id="edit-id" />
+    <div class="field">
+      <label for="edit-title">Title</label>
+      <input type="text" id="edit-title" required />
+    </div>
+    <div class="field">
+      <label for="edit-desc">Description</label>
+      <textarea id="edit-desc" rows="2"></textarea>
+    </div>
+    <div class="task-form__row">
+      <div class="field">
+        <label for="edit-priority">Priority</label>
+        <select id="edit-priority">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-status">Status</label>
+        <select id="edit-status">
+          <option value="pending">Pending</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal__actions">
+      <button class="btn btn--primary" id="btn-save-edit">Save Changes</button>
+      <button class="btn btn--ghost" id="btn-close-modal">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+// ── Three.js: ambient particle + torus knot background ───
+(function () {
+  const canvas = document.getElementById('threejs-bg');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1000);
+  camera.position.z = 35;
+
+  // Subtle floating particles
+  const COUNT = 100;
+  const pos = new Float32Array(COUNT * 3);
+  const vel = [];
+  for (let i = 0; i < COUNT; i++) {
+    pos[i*3]     = (Math.random() - 0.5) * 80;
+    pos[i*3 + 1] = (Math.random() - 0.5) * 60;
+    pos[i*3 + 2] = (Math.random() - 0.5) * 30;
+    vel.push((Math.random() - 0.5) * 0.01, (Math.random() - 0.5) * 0.01, 0);
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(pGeo,
+    new THREE.PointsMaterial({ color: 0xe63946, size: 0.15, transparent: true, opacity: 0.28 })
+  ));
+
+  // Wireframe torus knot far in background
+  const torus = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(10, 2.5, 80, 16),
+    new THREE.MeshBasicMaterial({ color: 0x7c3aed, wireframe: true, transparent: true, opacity: 0.035 })
+  );
+  torus.position.set(22, -12, -25);
+  scene.add(torus);
+
+  // Second smaller icosahedron
+  const ico = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(6, 1),
+    new THREE.MeshBasicMaterial({ color: 0xe63946, wireframe: true, transparent: true, opacity: 0.03 })
+  );
+  ico.position.set(-25, 15, -20);
+  scene.add(ico);
+
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const clock = new THREE.Clock();
+  function loop() {
+    requestAnimationFrame(loop);
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < COUNT; i++) {
+      pos[i*3]     += vel[i*3];
+      pos[i*3 + 1] += vel[i*3 + 1];
+      if (Math.abs(pos[i*3])     > 40) vel[i*3]     *= -1;
+      if (Math.abs(pos[i*3 + 1]) > 30) vel[i*3 + 1] *= -1;
+    }
+    pGeo.attributes.position.needsUpdate = true;
+    torus.rotation.x = t * 0.06;
+    torus.rotation.y = t * 0.04;
+    ico.rotation.x   = t * 0.03;
+    ico.rotation.z   = t * 0.02;
+    renderer.render(scene, camera);
+  }
+  loop();
+})();
+
+// ── Three.js: spinning donut on completion card ───────────
+(function () {
+  const canvas = document.getElementById('donut-canvas');
+  if (!canvas) return;
+  const w = canvas.width, h = canvas.height;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = 4;
+
+  const mesh = new THREE.Mesh(
+    new THREE.TorusGeometry(1.1, 0.38, 16, 60),
+    new THREE.MeshPhongMaterial({ color: 0xe63946, emissive: 0x7c3aed, emissiveIntensity: 0.5, shininess: 90 })
+  );
+  scene.add(mesh);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const pt = new THREE.PointLight(0xe63946, 3, 10);
+  pt.position.set(2, 2, 3);
+  scene.add(pt);
+
+  const clock = new THREE.Clock();
+  function loop() {
+    requestAnimationFrame(loop);
+    const t = clock.getElapsedTime();
+    mesh.rotation.x = t * 0.8;
+    mesh.rotation.y = t * 1.2;
+    renderer.render(scene, camera);
+  }
+  loop();
+})();
+
+// ── App logic ─────────────────────────────────────────────
+const socket = io();
+let allTasks = [];
+let activeFilter = 'all';
+
+async function loadAnalytics() {
+  const res = await fetch('/api/analytics');
+  const d = await res.json();
+  document.getElementById('stat-total').textContent     = d.total;
+  document.getElementById('stat-completed').textContent = d.completed;
+  document.getElementById('stat-pending').textContent   = d.pending;
+  document.getElementById('stat-pct').textContent       = d.completion_percentage + '%';
+  document.getElementById('progress-fill').style.width  = d.completion_percentage + '%';
+  document.getElementById('progress-label').textContent = d.completion_percentage + '% complete';
+}
+
+async function loadTasks() {
+  const res = await fetch('/api/tasks');
+  allTasks = await res.json();
+  renderTasks();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function fmtDate(iso) {
+  return new Date(iso).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+}
+
+function renderTasks() {
+  const list = document.getElementById('task-list');
+  const filtered = activeFilter === 'all' ? allTasks : allTasks.filter(t => t.status === activeFilter);
+  if (!filtered.length) {
+    list.innerHTML = '<li class="task-list__empty">No tasks here yet.</li>';
+    return;
+  }
+  list.innerHTML = filtered.map(t => `
+    <li class="task-item task-item--${esc(t.priority)}" data-id="${t.id}">
+      <div class="task-item__body">
+        <span class="task-item__title ${t.status === 'completed' ? 'task-item__title--done' : ''}">${esc(t.title)}</span>
+        ${t.description ? `<p class="task-item__desc">${esc(t.description)}</p>` : ''}
+        <div class="task-item__meta">
+          <span class="badge badge--${esc(t.priority)}">${esc(t.priority)}</span>
+          <span class="badge badge--${esc(t.status)}">${esc(t.status).replace('_',' ')}</span>
+          <span class="task-item__date">${fmtDate(t.created_date)}</span>
+        </div>
+      </div>
+      <div class="task-item__actions">
+        <button class="btn--icon" title="Edit" onclick="openEdit(${t.id})">✏️</button>
+        <button class="btn--icon btn--icon-danger" title="Delete" onclick="deleteTask(${t.id})">🗑️</button>
+      </div>
+    </li>
+  `).join('');
+}
+
+document.getElementById('task-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const title = document.getElementById('task-title').value.trim();
+  if (!title) return;
+  const btn = e.target.querySelector('[type=submit]');
+  btn.disabled = true;
+  await fetch('/api/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title,
+      description: document.getElementById('task-desc').value.trim(),
+      priority: document.getElementById('task-priority').value,
+    }),
+  });
+  btn.disabled = false;
+  e.target.reset();
+  toggleForm(false);
+});
+
+async function deleteTask(id) {
+  if (!confirm('Delete this task?')) return;
+  await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+}
+
+function openEdit(id) {
+  const t = allTasks.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById('edit-id').value       = t.id;
+  document.getElementById('edit-title').value    = t.title;
+  document.getElementById('edit-desc').value     = t.description;
+  document.getElementById('edit-priority').value = t.priority;
+  document.getElementById('edit-status').value   = t.status;
+  document.getElementById('edit-modal').classList.remove('hidden');
+}
+
+document.getElementById('btn-save-edit').addEventListener('click', async () => {
+  const id = document.getElementById('edit-id').value;
+  await fetch(`/api/tasks/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title:       document.getElementById('edit-title').value,
+      description: document.getElementById('edit-desc').value,
+      priority:    document.getElementById('edit-priority').value,
+      status:      document.getElementById('edit-status').value,
+    }),
+  });
+  document.getElementById('edit-modal').classList.add('hidden');
+});
+
+document.getElementById('btn-close-modal').addEventListener('click', () =>
+  document.getElementById('edit-modal').classList.add('hidden')
+);
+document.getElementById('edit-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+});
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('filter-btn--active'));
+    btn.classList.add('filter-btn--active');
+    activeFilter = btn.dataset.filter;
+    renderTasks();
+  });
+});
+
+function toggleForm(show) {
+  document.getElementById('task-form').classList.toggle('hidden', !show);
+  document.getElementById('btn-toggle-form').textContent = show ? '✕ Close' : '+ New Task';
+}
+document.getElementById('btn-toggle-form').addEventListener('click', () =>
+  toggleForm(document.getElementById('task-form').classList.contains('hidden'))
+);
+document.getElementById('btn-cancel').addEventListener('click', () => toggleForm(false));
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('toast--show');
+  setTimeout(() => el.classList.remove('toast--show'), 3200);
+}
+
+socket.on('task_added',   t   => { allTasks.unshift(t); renderTasks(); loadAnalytics(); showToast('Task added: ' + t.title); });
+socket.on('task_updated', u   => { allTasks = allTasks.map(t => t.id === u.id ? u : t); renderTasks(); loadAnalytics(); showToast('Updated: ' + u.title); });
+socket.on('task_deleted', ({id}) => { allTasks = allTasks.filter(t => t.id !== id); renderTasks(); loadAnalytics(); showToast('Task deleted.'); });
+
+loadTasks();
+loadAnalytics();
+</script>
+{% endblock %}
